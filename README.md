@@ -1,5 +1,51 @@
 # SubVerso - Verso's Library for Subprocesses
 
+## About this fork
+
+This repository is a fork of
+[leanprover/subverso](https://github.com/leanprover/subverso). It adds a
+declaration-source lookup to module extraction and one fix to
+`subverso-extract-mod`. Apart from the "Declaration Sources" section, the rest
+of this README is the upstream README and describes the upstream project.
+
+**Branch to use:** `release/verso-v4.36.0`, the default branch. It is
+upstream's `verso-v4.36.0` tag (the SubVerso that Verso `v4.36.0` uses) plus
+the changes listed here. `release/verso-v4.35.0` holds the same lookup on
+upstream's `verso-v4.35.0` tag, for projects on the Lean 4.35 line. `main`
+follows upstream's `main`; the `no-modules` branch and tags that the upstream
+README mentions are upstream's.
+
+To use this fork, require it from this repository instead of upstream:
+
+```
+require subverso from git "https://github.com/eric-vergo/subverso"@"release/verso-v4.36.0"
+```
+
+**Changes compared with upstream:**
+
+- `Module.findDecl?` looks up a declaration's highlighted source by name in
+  extracted module data (see [Declaration Sources](#declaration-sources)).
+  `Module.declSourceAt?` returns `none` past the module's last item instead of
+  using an unchecked array access.
+- `subverso-extract-mod` finds a module's source in any root of the search
+  path. Before, it stopped at the first root with a directory named after the
+  module's first component, which fails for a package nested inside another
+  package on a case-insensitive file system.
+
+The changes are written to be offered upstream: each one is a small, separate
+commit in upstream's style, with tests in upstream's test suites.
+
+**Projects that use this fork:**
+[IDEiL](https://github.com/eric-vergo/IDEIL),
+[LeAnTeX](https://github.com/eric-vergo/LeAnTeX),
+[PILean](https://github.com/eric-vergo/PILean),
+[TDCSG](https://github.com/eric-vergo/TDCSG),
+[Rokicki-s-Constant](https://github.com/eric-vergo/Rokicki-s-Constant) and the
+fork of [verso-blueprint](https://github.com/eric-vergo/verso-blueprint).
+LeAnTeX, PILean and TDCSG still pin the Lean 4.35 line.
+
+## Upstream README
+
 SubVerso is a support library that allows a
 [Verso](https://github.com/leanprover/verso) document to describe Lean
 code written in multiple versions of Lean. Verso itself may be tied to
