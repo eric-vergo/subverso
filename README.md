@@ -11,9 +11,11 @@ of this README is the upstream README and describes the upstream project.
 **Branch to use:** `release/verso-v4.36.0`, the default branch. It is
 upstream's `verso-v4.36.0` tag (the SubVerso that Verso `v4.36.0` uses) plus
 the changes listed here. `release/verso-v4.35.0` holds the same lookup on
-upstream's `verso-v4.35.0` tag, for projects on the Lean 4.35 line. `main`
-follows upstream's `main`; the `no-modules` branch and tags that the upstream
-README mentions are upstream's.
+upstream's `verso-v4.35.0` tag, for projects on the Lean 4.35 line. `sbs`
+is the first version of the lookup on that line; it is kept because older
+commits of the projects below pin it. `main` is an earlier merge of the lookup
+into upstream's `main` and is behind upstream; do not use it. The `no-modules`
+branch and tags that the upstream README mentions are upstream's.
 
 To use this fork, require it from this repository instead of upstream:
 
@@ -42,7 +44,7 @@ commit in upstream's style, with tests in upstream's test suites.
 [TDCSG](https://github.com/eric-vergo/TDCSG),
 [Rokicki-s-Constant](https://github.com/eric-vergo/Rokicki-s-Constant) and the
 fork of [verso-blueprint](https://github.com/eric-vergo/verso-blueprint).
-LeAnTeX, PILean and TDCSG still pin the Lean 4.35 line.
+Their current versions pin `release/verso-v4.36.0`.
 
 ## Upstream README
 
