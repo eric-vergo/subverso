@@ -135,6 +135,12 @@ run_checks() {
     stage="artifact cache test"
     ci/test-artifact-cache.sh "$modules"
   fi
+
+  # Lake links the module extractor against Lean's shared library from Lean 4.33 on.
+  if [ "$(printf '%s\n' 4.33.0 "$version" | sort -V | head -n 1)" = 4.33.0 ]; then
+    stage="plugin test"
+    ci/test-plugins.sh
+  fi
 }
 
 collect_failure() {
