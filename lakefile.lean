@@ -93,6 +93,16 @@ open Lean Elab Command in
     else
       elabCommand <| ← `(def $fetchSetupJson (_mod : Lake.Module) : Lake.FetchM (Lake.Job (Option Lean.Json)) :=
         pure (Lake.Job.pure none))
+
+-- Defines `sharedExtractor`, which says whether this Lake writes module setups and can link the
+-- module extractor against Lean's shared library.
+open Lean Elab Command in
+#eval show CommandElabM Unit from do
+  let env ← getEnv
+  let supported :=
+    env.contains `Lake.setupServerModule && env.contains `Lake.ModuleLinkInfo &&
+    env.contains `Lake.buildLeanExeSync
+  elabCommand <| ← `(def $(mkIdent `sharedExtractor) : Bool := $(quote supported))
 end Compat
 
 def nightly? (version : String) : Option (Nat × Nat × Nat) := do
@@ -182,6 +192,35 @@ lean_exe «subverso-helper» where
 lean_exe «subverso-normalize» where
   root := `NormalizeModule
 
+meta if Compat.sharedExtractor then do
+  /--
+  `subverso-extract-mod`, linked against Lean's shared library instead of a static copy of Lean.
+
+  Lake links the plugins and dynamic libraries in a module's setup against Lean's shared library.
+  Loading them into a statically linked process would put a second Lean runtime into it, so only a
+  process that shares the library, as `lean` does, can run their native code. The `highlighted`
+  facet runs this copy of the extractor with `--load-plugins`, so it can elaborate modules that call
+  such code, for example through `@[extern]` declarations of a library with `precompileModules`.
+  -/
+  target «subverso-extract-mod-shared» : FilePath := do
+    let some exe ← findLeanExe? `«subverso-extract-mod»
+      | error "The subverso-extract-mod executable was not found"
+    let exeFile := exe.pkg.binDir / "shared" / exe.fileName
+    -- The executable finds Lean's shared library without help from Lake's environment.
+    let leanLibDir := (← getLeanInstall).leanLibDir
+    let rpath := if System.Platform.isWindows then #[] else #[s!"-Wl,-rpath,{leanLibDir}"]
+    (← exe.root.linkInfoExport.fetch).mapM fun info => do
+      let args := exe.exeOnlyLinkArgs ++ rpath ++ info.args
+      addPureTrace (exe.exeOnlyLinkArgs ++ rpath) "linkArgs"
+      buildLeanExeSync exeFile info.objs info.libs args (sharedLean := true)
+
+  /-- The module extractor that the `highlighted` facet runs. -/
+  def fetchExtractor : FetchM (Job FilePath) := «subverso-extract-mod-shared».fetch
+
+meta if !Compat.useOldBind && !Compat.sharedExtractor then
+  /-- The module extractor that the `highlighted` facet runs. -/
+  def fetchExtractor : FetchM (Job FilePath) := «subverso-extract-mod».fetch
+
 meta if Compat.useOldBind then
   module_facet highlighted mod : FilePath := do
     let ws ← getWorkspace
@@ -215,7 +254,7 @@ else
   module_facet highlighted mod : FilePath := do
     let ws ← getWorkspace
 
-    let exeJob ← «subverso-extract-mod».fetch
+    let exeJob ← fetchExtractor
     let modJob ← mod.olean.fetch
     let setupJob ← Compat.fetchSetupJson mod
     let suppNS := (← IO.getEnv "SUBVERSO_SUPPRESS_NAMESPACES").getD ""
@@ -249,6 +288,8 @@ else
               IO.FS.createDirAll (setupFile.parent.getD buildDir)
               IO.FS.writeFile setupFile setup.compress
               args := #["--setup", setupFile.toString] ++ args
+              if Compat.sharedExtractor then
+                args := #["--load-plugins"] ++ args
             proc {
               cmd := exeFile.toString
               args

@@ -275,12 +275,25 @@ Imports modules into a new environment.
 
 If `setupJson?` is not `none` then it should be the text of a Lake module setup JSON file. This
 enables the Lake artifact cache. Toolchains without this feature ignore `setupJson?`.
+
+If `loadPlugins` is true, the dynamic libraries and plugins that the setup lists are loaded before
+the imports, as `lean` loads them. Lake links these libraries against Lean's shared library, so
+only a process that is itself linked against it can load them. Toolchains whose setups don't list
+plugins ignore `loadPlugins`.
 -/
 def importModules [CanBeArrayOrList f] (imports : f Import) (opts : Options)
     (trustLevel : UInt32 := 0) (isModule : Bool := false)
     (asServer : Bool := false)
-    (setupJson? : Option String := none) : IO Environment :=
+    (setupJson? : Option String := none) (loadPlugins : Bool := false) : IO Environment :=
   %first_succeeding [
+    do
+      let setup? : Option ModuleSetup ← setupJson?.mapM fun json => IO.ofExcept (Json.parse json >>= fromJson?)
+      let arts := (setup?.map ModuleSetup.importArts).getD {}
+      let plugins := if loadPlugins then (setup?.map ModuleSetup.plugins).getD #[] else #[]
+      if loadPlugins then
+        if let some setup := setup? then
+          setup.dynlibs.forM Lean.loadDynlib
+      Lean.importModules (%first_succeeding [asArray imports, asList imports]) opts (trustLevel := trustLevel) (plugins := plugins) (loadExts := true) (level := if isModule then if asServer then .server else .exported else .private) (arts := arts),
     do
       let setup? : Option ModuleSetup ← setupJson?.mapM fun json => IO.ofExcept (Json.parse json >>= fromJson?)
       let arts := (setup?.map ModuleSetup.importArts).getD {}

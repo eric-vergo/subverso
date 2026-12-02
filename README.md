@@ -4,7 +4,7 @@
 
 This repository is a fork of
 [leanprover/subverso](https://github.com/leanprover/subverso). It adds a
-declaration-source lookup to module extraction and one fix to
+declaration-source lookup to module extraction and two fixes to
 `subverso-extract-mod`. Apart from the "Declaration Sources" section, the rest
 of this README is the upstream README and describes the upstream project.
 
@@ -33,6 +33,13 @@ require subverso from git "https://github.com/eric-vergo/subverso"@"release/vers
   path. Before, it stopped at the first root with a directory named after the
   module's first component, which fails for a package nested inside another
   package on a case-insensitive file system.
+- The `highlighted` facet can elaborate modules that run native code from
+  the plugins and dynamic libraries in their Lake setup, for example through
+  `@[extern]` declarations of a library with `precompileModules`. With Lake
+  4.33 and later, the facet runs a copy of `subverso-extract-mod` that is
+  linked against Lean's shared library, as `lean` is, and passes it the new
+  option `--load-plugins`, which loads the setup's plugins and dynamic
+  libraries before the imports.
 
 The changes are written to be offered upstream: each one is a small, separate
 commit in upstream's style, with tests in upstream's test suites.
