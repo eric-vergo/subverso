@@ -37,6 +37,13 @@ OPTS may be:
     Lake's module setup JSON format. Imports that FILE doesn't list are found
     through LEAN_PATH. Toolchains without Lake module setups ignore this option.
 
+  --load-plugins
+    Load the plugins and dynamic libraries that the setup file lists, as `lean`
+    does, so that elaboration can run their native code. Lake links these
+    libraries against Lean's shared library, so this option needs an extractor
+    that is linked against it too, such as the one that the `highlighted` facet
+    runs. Toolchains whose setups don't list plugins ignore this option.
+
   --timings
     After the run, write one line of JSON to standard error with the wall-clock
     and CPU seconds of each phase (import, elaboration, highlighting, export,
@@ -132,7 +139,7 @@ def Timer.report (timer : Timer) (wallNanos : Nat) : IO Json := do
       (c.name, ((hl.counters[c.index]?.getD 0 : Nat) : Json)))
   ]
 
-unsafe def go (timer? : Option Timer) (asServer : Bool) (suppressedNamespaces : Array Name) (setupFile? : Option System.FilePath) (collectFormat : Bool) (mod : String) (out : IO.FS.Stream) : IO UInt32 := do
+unsafe def go (timer? : Option Timer) (asServer : Bool) (suppressedNamespaces : Array Name) (setupFile? : Option System.FilePath) (loadPlugins : Bool) (collectFormat : Bool) (mod : String) (out : IO.FS.Stream) : IO UInt32 := do
   try
     let (contents, fm, ictx, headerStx, parserState, msgs, env) ← phase timer? "import" do
       initSearchPath (← findSysroot)
@@ -153,7 +160,7 @@ unsafe def go (timer? : Option Timer) (asServer : Bool) (suppressedNamespaces : 
       enableInitializersExecution
       let isModule := Compat.isModule headerStx
       let setupJson? ← setupFile?.mapM IO.FS.readFile
-      let env ← Compat.importModules imports {} (isModule := isModule) (asServer := asServer) (setupJson? := setupJson?)
+      let env ← Compat.importModules imports {} (isModule := isModule) (asServer := asServer) (setupJson? := setupJson?) (loadPlugins := loadPlugins)
       pure (contents, fm, ictx, headerStx, parserState, msgs, env)
     let pctx : Context := {inputCtx := ictx}
 
@@ -199,6 +206,7 @@ structure Config where
   asServer : Bool
   suppressedNamespaces : Array Name := #[]
   setupFile? : Option System.FilePath := none
+  loadPlugins : Bool := false
   mod : String
   outFile : Option String := none
   timings : Bool := false
@@ -226,6 +234,9 @@ where
         go asServer nss (some file) timings collectFormat more
       else
         throw <| .userError "No setup file given after --setup"
+    | "--load-plugins" :: more => do
+      let cfg ← go asServer nss setupFile? timings collectFormat more
+      pure { cfg with loadPlugins := true }
     | "--timings" :: more => do
       go asServer nss setupFile? true collectFormat more
     | "--collect-format" :: more => do
@@ -236,17 +247,17 @@ where
 
 unsafe def main (args : List String) : IO UInt32 := do
   try
-    let { asServer, suppressedNamespaces, setupFile?, mod, outFile, timings, collectFormat } ← Config.fromArgs args
+    let { asServer, suppressedNamespaces, setupFile?, loadPlugins, mod, outFile, timings, collectFormat } ← Config.fromArgs args
     let timer? ← if timings then some <$> Timer.new else pure none
     let start ← IO.monoNanosNow
     let code ← match outFile with
       | none =>
-        go timer? asServer suppressedNamespaces setupFile? collectFormat mod (← IO.getStdout)
+        go timer? asServer suppressedNamespaces setupFile? loadPlugins collectFormat mod (← IO.getStdout)
       | some outFile =>
         if let some p := (outFile : System.FilePath).parent then
           IO.FS.createDirAll p
         IO.FS.withFile outFile .write fun h =>
-          go timer? asServer suppressedNamespaces setupFile? collectFormat mod (.ofHandle h)
+          go timer? asServer suppressedNamespaces setupFile? loadPlugins collectFormat mod (.ofHandle h)
     if let some timer := timer? then
       let stop ← IO.monoNanosNow
       IO.eprintln (← timer.report (stop - start)).compress
