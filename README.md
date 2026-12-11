@@ -5,8 +5,9 @@
 This repository is a fork of
 [leanprover/subverso](https://github.com/leanprover/subverso). It adds a
 declaration-source lookup to module extraction and two fixes to
-`subverso-extract-mod`. Apart from the "Declaration Sources" section, the rest
-of this README is the upstream README and describes the upstream project.
+`subverso-extract-mod`. Apart from the "Declaration Sources" section and the
+description of the extracted JSON in "Module Extraction", the rest of this
+README is the upstream README and describes the upstream project.
 
 **Branch to use:** `release/verso-v4.36.0`, the default branch. It is
 upstream's `verso-v4.36.0` tag (the SubVerso that Verso `v4.36.0` uses) plus
@@ -28,7 +29,9 @@ require subverso from git "https://github.com/eric-vergo/subverso"@"release/vers
 - `Module.findDecl?` looks up a declaration's highlighted source by name in
   extracted module data (see [Declaration Sources](#declaration-sources)).
   `Module.declSourceAt?` returns `none` past the module's last item instead of
-  using an unchecked array access.
+  using an unchecked array access. `Module.declIndex` indexes a module's
+  defined names once, so that repeated lookups with `DeclIndex.findDecl?` do
+  not scan the module's items.
 - `subverso-extract-mod` finds a module's source in any root of the search
   path. Before, it stopped at the first root with a directory named after the
   module's first component, which fails for a package nested inside another
@@ -51,7 +54,7 @@ commit in upstream's style, with tests in upstream's test suites.
 [TDCSG](https://github.com/eric-vergo/TDCSG),
 [Rokicki-s-Constant](https://github.com/eric-vergo/Rokicki-s-Constant) and the
 fork of [verso-blueprint](https://github.com/eric-vergo/verso-blueprint).
-Their current versions pin `release/verso-v4.36.0`.
+Their current versions pin revisions of `release/verso-v4.36.0`.
 
 ## Upstream README
 
@@ -145,16 +148,26 @@ together with metadata. Run:
 $ subverso-extract-mod MODNAME OUT.json
 ```
 
-to extract metadata about module `MODNAME` into `OUT.json`. The
-resulting JSON file contains an array of objects. Lean modules are
-sequences of commands, and each object represents one of them. The
-objects have the following keys:
+to extract metadata about module `MODNAME` into `OUT.json` (without
+`OUT.json`, the JSON is written to standard output). The resulting JSON
+file contains an object with two keys:
+ * `items` - an array of objects. Lean modules are sequences of
+   commands, and each object represents one of them.
+ * `data` - a table of the highlighted code, tokens, messages and proof
+   states that the items share.
+
+Each object in `items` has the following keys:
  * `kind` - the syntax kind of the command
  * `defines` - names defined by the command (useful e.g. for automatic hyperlink insertion in rendered HTML)
- * `code` - the internal SubVerso JSON format for the highlighted
-   code, including proof states, which is intended to be deserialized
-   using the `FromJson Highlighted` instance from SubVerso.
-   
+ * `range` - the command's start and end positions, or `null`
+ * `code` - a key into the `data` table for the highlighted code,
+   including proof states. It can only be decoded together with that
+   table.
+
+Read the whole file with the `FromJson` instance of
+`SubVerso.Module.Module` (`Module.fromJson?`), which resolves each
+item's `code` into a `Highlighted` value.
+
 The `highlighted` facet for a package, library, or module builds
 highlighted sources. It runs `subverso-extract-mod` on each module and
 writes the results to `.lake/build/highlighted`.
@@ -182,6 +195,10 @@ that the command defines:
    `Point.mk`, `Point.rec` or the equation lemma `f.eq_1`, map to the command
    that defines the nearest enclosing name. The `owner?` field reports the name
    that was matched.
+
+Each call of `Module.findDecl?` scans the module's items. To look up many
+declarations in one module, build an index once with `Module.declIndex mod` and
+call `DeclIndex.findDecl?` on it, which returns the same results.
 
 ### Helper Process
 
