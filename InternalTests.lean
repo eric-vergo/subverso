@@ -2120,6 +2120,70 @@ open Lean Elab Command in
   unless (mod.declSourceAt? `Geo.double mod.items.size none).isNone do
     throwError "Expected no source at an index past the module's last item"
 
+/-- The parts of a lookup's result that identify the source that was found. -/
+def DeclSource.summary (src : Module.DeclSource) : Lean.Name × Nat × Option Lean.Name :=
+  (src.name, src.index, src.owner?)
+
+open Lean Elab Command in
+-- A declaration index finds the same sources as `Module.findDecl?`, with and without positions
+#eval show CommandElabM Unit from do
+  let (mod, env) ← moduleFromString declFixture
+  let idx := mod.declIndex
+  let names := [`Geo.Point, `Geo.Point.x, `Geo.Point.mk, `Geo.Point.rec, `Geo.HasNorm.norm,
+    `Geo.HasNorm.mk, `Geo.Shape.dot, `Geo.Shape.casesOn, `Geo.double, `Geo.double_eq,
+    `Geo.instMulPoint, `Geo.instAddPoint, `Geo.instReprPoint, `Geo.isEven, `Geo.isOdd,
+    `Geo.withAux, `Geo.withAux.go, `Geo.hidden, mkPrivateName env `Geo.hidden, `Geo.Point.add_x,
+    `Geo.missing, `Other.thing]
+  let saved ← getEnv
+  setEnv env
+  for n in names do
+    let pos? := (← Compat.findDeclarationRangesCore? n).map (·.range.pos)
+    for p? in [none, pos?] do
+      unless (idx.findDecl? n p?).map DeclSource.summary == (mod.findDecl? n p?).map DeclSource.summary do
+        setEnv saved
+        throwError m!"The index and the module disagree on the source of {n} (position {p?.isSome})"
+    unless idx.definingItem? n == mod.definingItem? n do
+      setEnv saved
+      throwError m!"The index and the module disagree on the item that defines {n}"
+  setEnv saved
+
+/--
+A module of `size` items, where item `i` defines `A.d<i>`, and every item also defines `A.shared`
+and the private name `A.p`. Items have no source range.
+-/
+def syntheticModule (env : Lean.Environment) (size : Nat) : Module.Module :=
+  ⟨(List.range size).toArray.map fun i =>
+    { range := none, kind := `test, code := .text s!"item {i}",
+      defines := #[(`A).str s!"d{i}", `A.shared, Lean.mkPrivateName env `A.p] }⟩
+
+open Lean Elab Command in
+-- Lookups through the index read the name map, not the items' `defines`
+#eval show CommandElabM Unit from do
+  let env ← getEnv
+  let mod := syntheticModule env 2000
+  let idx := mod.declIndex
+  -- The first item that defines a name wins, as in `Module.definingItem?`
+  unless idx.definingItem? `A.shared == some 0 && mod.definingItem? `A.shared == some 0 do
+    throwError "Expected the first item to define A.shared"
+  unless idx.definingItem? `A.p == some 0 do
+    throwError "Expected the private name A.p to be found by its user-facing name"
+  for i in [0:mod.items.size] do
+    let n := (`A).str s!"d{i}"
+    unless (idx.findDecl? n).map DeclSource.summary == some (n, i, some n) do
+      throwError m!"Expected {n} in item {i}"
+    let aux := n.str "eq_1"
+    unless (idx.findDecl? aux).map DeclSource.summary == some (aux, i, some n) do
+      throwError m!"Expected {aux} in item {i}, via {n}"
+  -- With the `defines` of every item cleared, a scan finds nothing, while the index still finds
+  -- each name: a lookup does not scan the items.
+  let cleared : Module.Module := ⟨mod.items.map ({ · with defines := #[] })⟩
+  let blind : Module.DeclIndex := { idx with module := cleared }
+  unless (cleared.findDecl? `A.d1999).isNone do
+    throwError "Expected no source for A.d1999 by scanning items without defines"
+  unless (blind.findDecl? `A.d1999).map (·.index) == some 1999 &&
+      (blind.findDecl? `A.d1999.eq_1).map (·.index) == some 1999 do
+    throwError "Expected the index to find A.d1999 without scanning the items"
+
 end DeclSources
 
 def main : IO Unit := pure ()
