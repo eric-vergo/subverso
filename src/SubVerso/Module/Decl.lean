@@ -38,6 +38,10 @@ Which names a command marks as defined depends on the Lean version that elaborat
 Lean 4.8, many definition sites in namespaces and sections are not marked), so callers that have the
 declaration's position should pass it.
 
+Each lookup by name scans the module's items. To look up many declarations in one module, build a
+`DeclIndex` once with `Module.declIndex` and use `DeclIndex.findDecl?`, which finds names in a hash
+map and returns the same results as `Module.findDecl?`.
+
 The lookups assume that the module is the one that declares the name: a declaration from another
 module whose name extends a name defined here is attributed to the item that defines the prefix (the
 result's `owner?` says so), and positions must be positions in this module's source.
@@ -109,17 +113,12 @@ def Module.declSourceAt? (mod : Module) (name : Name) (index : Nat) (owner? : Op
            code := item.code }
 
 /--
-Finds the command that defines the declaration `n` in the module, returning its highlighted code
-together with its index, range and kind.
-
-The name is looked up in the items' `defines` first; failing that, `pos?` (a position in this
-module's source, such as the declaration's position as recorded by Lean) selects the item that
-contains it; failing that, the item that defines the nearest enclosing name of `n` is used. See the
-module documentation for the cases each step covers.
+Finds the command that defines the declaration `n`, given `definingItem?`, which returns the index
+of the first item whose `defines` contains a name (compared by user-facing names).
 -/
-def Module.findDecl? (mod : Module) (n : Name) (pos? : Option Lean.Position := none) :
-    Option DeclSource :=
-  if let some i := mod.definingItem? n then
+private def findDeclWith (mod : Module) (definingItem? : Name → Option Nat) (n : Name)
+    (pos? : Option Lean.Position) : Option DeclSource :=
+  if let some i := definingItem? n then
     mod.declSourceAt? n i (some n)
   else if let some i := pos?.bind mod.itemAt? then
     mod.declSourceAt? n i none
@@ -130,7 +129,66 @@ where
   viaPrefix (n : Name) : Name → Option DeclSource
     | .anonymous => none
     | p@(.str q _) | p@(.num q _) =>
-      if let some i := mod.definingItem? p then mod.declSourceAt? n i (some p)
+      if let some i := definingItem? p then mod.declSourceAt? n i (some p)
       else viaPrefix n q
+
+/--
+Finds the command that defines the declaration `n` in the module, returning its highlighted code
+together with its index, range and kind.
+
+The name is looked up in the items' `defines` first; failing that, `pos?` (a position in this
+module's source, such as the declaration's position as recorded by Lean) selects the item that
+contains it; failing that, the item that defines the nearest enclosing name of `n` is used. See the
+module documentation for the cases each step covers.
+
+Each call scans the module's items. For many lookups in one module, use `DeclIndex.findDecl?`.
+-/
+def Module.findDecl? (mod : Module) (n : Name) (pos? : Option Lean.Position := none) :
+    Option DeclSource :=
+  findDeclWith mod mod.definingItem? n pos?
+
+/--
+A module together with an index of the names that its items define, for repeated declaration
+lookups. Build it with `Module.declIndex`.
+-/
+structure DeclIndex where
+  /-- The module whose items are indexed. -/
+  module : Module
+  /--
+  Maps the user-facing form of each name in the items' `defines` to the index of the first item
+  that defines it.
+  -/
+  byName : Compat.HashMap Name Nat
+
+instance : Inhabited DeclIndex := ⟨⟨default, {}⟩⟩
+
+/--
+Indexes the names that the module's items define. This takes time proportional to the total number
+of defined names; afterwards, each lookup by name takes expected constant time.
+-/
+def Module.declIndex (mod : Module) : DeclIndex := Id.run do
+  let mut byName : Compat.HashMap Name Nat := {}
+  -- The items are visited last to first, so the first item that defines a name is the one recorded
+  for i in [0:mod.items.size] do
+    let j := mod.items.size - 1 - i
+    for n in mod.items[j]!.defines do
+      byName := byName.insert (userName n) j
+  return { module := mod, byName }
+
+/--
+Finds the index of the first item whose `defines` contains `n`, as `Module.definingItem?` does.
+Private names are compared by their user-facing name.
+-/
+def DeclIndex.definingItem? (idx : DeclIndex) (n : Name) : Option Nat :=
+  idx.byName.get? (userName n)
+
+/--
+Finds the command that defines the declaration `n` in the indexed module. The result is the same as
+that of `Module.findDecl?` on the module, but names are looked up in the index instead of by scanning
+the items.
+-/
+def DeclIndex.findDecl? (idx : DeclIndex) (n : Name) (pos? : Option Lean.Position := none) :
+    Option DeclSource :=
+  findDeclWith idx.module idx.definingItem? n pos?
 
 end SubVerso.Module
