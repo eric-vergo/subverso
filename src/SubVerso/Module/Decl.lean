@@ -40,7 +40,8 @@ declaration's position should pass it.
 
 Each lookup by name scans the module's items. To look up many declarations in one module, build a
 `DeclIndex` once with `Module.declIndex` and use `DeclIndex.findDecl?`, which finds names in a hash
-map and returns the same results as `Module.findDecl?`.
+map and returns the same results as `Module.findDecl?`. A lookup by position (step 2) scans the
+items for the one that contains the position, with or without an index.
 
 The lookups assume that the module is the one that declares the name: a declaration from another
 module whose name extends a name defined here is attributed to the item that defines the prefix (the
@@ -150,6 +151,10 @@ def Module.findDecl? (mod : Module) (n : Name) (pos? : Option Lean.Position := n
 /--
 A module together with an index of the names that its items define, for repeated declaration
 lookups. Build it with `Module.declIndex`.
+
+The index belongs to the module it was built from: `byName` refers to positions in `module.items`.
+A `DeclIndex` whose `module` was replaced, or whose `byName` was built from another module, returns
+results that need not agree with `Module.findDecl?` on its `module`.
 -/
 structure DeclIndex where
   /-- The module whose items are indexed. -/
@@ -168,11 +173,14 @@ of defined names; afterwards, each lookup by name takes expected constant time.
 -/
 def Module.declIndex (mod : Module) : DeclIndex := Id.run do
   let mut byName : Compat.HashMap Name Nat := {}
-  -- The items are visited last to first, so the first item that defines a name is the one recorded
-  for i in [0:mod.items.size] do
-    let j := mod.items.size - 1 - i
-    for n in mod.items[j]!.defines do
-      byName := byName.insert (userName n) j
+  let mut j := 0
+  for item in mod.items do
+    for n in item.defines do
+      let n := userName n
+      -- The first item that defines a name is the one recorded
+      unless n ∈ byName do
+        byName := byName.insert n j
+    j := j + 1
   return { module := mod, byName }
 
 /--
@@ -184,8 +192,9 @@ def DeclIndex.definingItem? (idx : DeclIndex) (n : Name) : Option Nat :=
 
 /--
 Finds the command that defines the declaration `n` in the indexed module. The result is the same as
-that of `Module.findDecl?` on the module, but names are looked up in the index instead of by scanning
-the items.
+that of `Module.findDecl?` on the module. The name and its enclosing names are looked up in the
+index instead of by scanning the items; when `n` is not defined and `pos?` is given, the item that
+contains the position is found by scanning the items, as `Module.findDecl?` does.
 -/
 def DeclIndex.findDecl? (idx : DeclIndex) (n : Name) (pos? : Option Lean.Position := none) :
     Option DeclSource :=

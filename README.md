@@ -30,8 +30,9 @@ require subverso from git "https://github.com/eric-vergo/subverso"@"release/vers
   extracted module data (see [Declaration Sources](#declaration-sources)).
   `Module.declSourceAt?` returns `none` past the module's last item instead of
   using an unchecked array access. `Module.declIndex` indexes a module's
-  defined names once, so that repeated lookups with `DeclIndex.findDecl?` do
-  not scan the module's items.
+  defined names once, so that repeated lookups by name with
+  `DeclIndex.findDecl?` do not scan the module's items; a lookup that falls
+  back to a source position still scans them.
 - `subverso-extract-mod` finds a module's source in any root of the search
   path. Before, it stopped at the first root with a directory named after the
   module's first component, which fails for a package nested inside another
@@ -198,7 +199,9 @@ that the command defines:
 
 Each call of `Module.findDecl?` scans the module's items. To look up many
 declarations in one module, build an index once with `Module.declIndex mod` and
-call `DeclIndex.findDecl?` on it, which returns the same results.
+call `DeclIndex.findDecl?` on it, which returns the same results and looks up
+names in the index; a lookup that falls back to a source position still scans
+the items for the one that contains it.
 
 ### Helper Process
 
