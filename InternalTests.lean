@@ -2139,7 +2139,8 @@ open Lean Elab Command in
   for n in names do
     let pos? := (← Compat.findDeclarationRangesCore? n).map (·.range.pos)
     for p? in [none, pos?] do
-      unless (idx.findDecl? n p?).map DeclSource.summary == (mod.findDecl? n p?).map DeclSource.summary do
+      unless (idx.findDecl? n p?).map DeclSource.summary ==
+          (mod.findDecl? n p?).map DeclSource.summary do
         setEnv saved
         throwError m!"The index and the module disagree on the source of {n} (position {p?.isSome})"
     unless idx.definingItem? n == mod.definingItem? n do
@@ -2175,7 +2176,8 @@ open Lean Elab Command in
     unless (idx.findDecl? aux).map DeclSource.summary == some (aux, i, some n) do
       throwError m!"Expected {aux} in item {i}, via {n}"
   -- With the `defines` of every item cleared, a scan finds nothing, while the index still finds
-  -- each name: a lookup does not scan the items.
+  -- each name: a lookup by name does not scan the items. (`blind` breaks the invariant that an
+  -- index belongs to its module, on purpose.)
   let cleared : Module.Module := ⟨mod.items.map ({ · with defines := #[] })⟩
   let blind : Module.DeclIndex := { idx with module := cleared }
   unless (cleared.findDecl? `A.d1999).isNone do
