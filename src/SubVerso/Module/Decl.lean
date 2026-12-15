@@ -85,10 +85,10 @@ private def userName (n : Name) : Name := (privateToUserName? n).getD n
 private def posLe (p q : Lean.Position) : Bool :=
   p.line < q.line || (p.line == q.line && p.column ≤ q.column)
 
-/-- Checks whether the item's source range contains `pos`. Items without a range contain nothing. -/
+/-- Tests membership in `[start, stop)`. An item without a range contains no positions. -/
 def ModuleItem.contains (item : ModuleItem) (pos : Lean.Position) : Bool :=
   match item.range with
-  | some (s, e) => posLe s pos && posLe pos e
+  | some (s, e) => posLe s pos && !posLe e pos
   | none => false
 
 /--

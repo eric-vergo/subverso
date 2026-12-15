@@ -32,4 +32,7 @@ where
     | 0 => 0
     | k + 1 => go k
 
+-- No whitespace separates these commands. The column counts characters, including the emoji.
+def sample := ("🌍")instance : Inhabited Point := ⟨⟨0, 0⟩⟩
+
 end Decls

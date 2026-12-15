@@ -958,6 +958,23 @@ def fullRun (demodSrc : System.FilePath) : IO UInt32 := do
         IO.eprintln s!"Source of '{name}' does not contain {repr snippet}:\n{src.code.toString}"; return 1
     if (declMod.findDecl? `Decls.missing).isSome then
       IO.eprintln "Found a source for the undefined name 'Decls.missing'"; return 1
+    let some sample := declMod.findDecl? `Decls.sample
+      | IO.eprintln "Missing sample definition"; return 1
+    let some (_, stop) := sample.range
+      | IO.eprintln "Missing sample range"; return 1
+    unless stop.column == "def sample := (\"🌍\")".length do
+      IO.eprintln s!"Unexpected column {stop.column} after sample"; return 1
+    let idx := declMod.declIndex
+    let name := `Decls.instInhabitedPoint
+    for src? in [declMod.findDecl? name stop, idx.findDecl? name stop] do
+      let some src := src?
+        | IO.eprintln "Missing anonymous instance"; return 1
+      unless src.index == sample.index + 1 && src.owner?.isNone &&
+          (src.code.toString.splitOn "instance : Inhabited Point").length > 1 do
+        IO.eprintln s!"Wrong source for adjacent instance: {src.code.toString}"; return 1
+    let empty : ModuleItem := { (default : ModuleItem) with range := some (stop, stop) }
+    if empty.contains stop then
+      IO.eprintln "An empty range contains its endpoint"; return 1
     IO.println "Declaration sources OK"
 
   pure 0

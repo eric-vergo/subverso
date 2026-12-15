@@ -1980,7 +1980,8 @@ def declFixture : String := String.intercalate "\n" [
   "  y : Nat",
   "deriving Repr",
   "",
-  "instance : Add Point where",
+  -- The anonymous instance starts at the exclusive end of a command with a Unicode name.
+  "def π := (1)instance : Add Point where",
   "  add p q := ⟨p.x + q.x, p.y + q.y⟩",
   "",
   "instance instMulPoint : Mul Point := ⟨fun p q => ⟨p.x * q.x, p.y * q.y⟩⟩",
