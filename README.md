@@ -1,24 +1,39 @@
 # SubVerso - Verso's Library for Subprocesses
 
-## About this fork
+SubVerso turns Lean source into highlighted commands with hover text and proof
+states. [Verso](https://github.com/leanprover/verso) can use that output even
+when the source and the document build with different versions of Lean.
 
-This repository is a fork of
-[leanprover/subverso](https://github.com/leanprover/subverso). It adds a
-declaration-source lookup to module extraction and two fixes to
-`subverso-extract-mod`. Apart from the "Declaration Sources" section and the
-description of the extracted JSON in "Module Extraction", the rest of this
-README is the upstream README and describes the upstream project.
+This fork of [leanprover/subverso](https://github.com/leanprover/subverso)
+adds [declaration lookup](#declaration-sources), searches all source roots
+and supports native plugins during extraction. The default branch,
+`release/verso-v4.36.0`, builds with Lean 4.36.0.
 
-**Branch to use:** `release/verso-v4.36.0`, the default branch. It is
-upstream's `verso-v4.36.0` tag (the SubVerso that Verso `v4.36.0` uses) plus
-the changes listed here. `release/verso-v4.35.0` holds the same lookup on
-upstream's `verso-v4.35.0` tag, for projects on the Lean 4.35 line. `sbs`
-is the first version of the lookup on that line; it is kept because older
-commits of the projects below pin it. `main` is an earlier merge of the lookup
-into upstream's `main` and is behind upstream; do not use it. The `no-modules`
-branch and tags that the upstream README mentions are upstream's.
+## Try declaration lookup
 
-To use this fork, require it from this repository instead of upstream:
+From the root of this checkout, extract the module that locates source files
+and print the implementation of `findModuleSource?` from its highlighted JSON.
+
+```sh
+lake build SubVerso.Module.Decl +SubVerso.Module.Source:highlighted
+lake env lean --stdin <<'LEAN'
+import SubVerso.Module.Decl
+open Lean SubVerso.Module
+
+#eval show IO Unit from do
+  let path := ".lake/build/highlighted/SubVerso/Module/Source.json"
+  let json ← IO.ofExcept <| Json.parse (← IO.FS.readFile path)
+  let mod ← IO.ofExcept <| SubVerso.Module.Module.fromJson? json
+  let some src := mod.findDecl? `SubVerso.Module.findModuleSource?
+    | throw <| IO.userError "Missing declaration"
+  IO.println src.code.toString
+LEAN
+```
+
+## Using this fork
+
+In a project on Lean 4.36.0, add this dependency to `lakefile.lean`.
+Pin a commit in your Lake manifest for reproducible builds.
 
 ```
 require subverso from git "https://github.com/eric-vergo/subverso"@"release/verso-v4.36.0"
@@ -34,9 +49,8 @@ require subverso from git "https://github.com/eric-vergo/subverso"@"release/vers
   `DeclIndex.findDecl?` do not scan the module's items; a lookup that falls
   back to a source position still scans them.
 - `subverso-extract-mod` finds a module's source in any root of the search
-  path. Before, it stopped at the first root with a directory named after the
-  module's first component, which fails for a package nested inside another
-  package on a case-insensitive file system.
+  path. This matters when multiple roots contain a directory with the same
+  name, for example in nested packages on a case-insensitive file system.
 - The `highlighted` facet can elaborate modules that run native code from
   the plugins and dynamic libraries in their Lake setup, for example through
   `@[extern]` declarations of a library with `precompileModules`. With Lake
@@ -45,17 +59,9 @@ require subverso from git "https://github.com/eric-vergo/subverso"@"release/vers
   option `--load-plugins`, which loads the setup's plugins and dynamic
   libraries before the imports.
 
-The changes are written to be offered upstream: each one is a small, separate
-commit in upstream's style, with tests in upstream's test suites.
-
-**Projects that use this fork:**
-[IDEiL](https://github.com/eric-vergo/IDEIL),
-[LeAnTeX](https://github.com/eric-vergo/LeAnTeX),
-[PILean](https://github.com/eric-vergo/PILean),
-[TDCSG](https://github.com/eric-vergo/TDCSG),
-[Rokicki-s-Constant](https://github.com/eric-vergo/Rokicki-s-Constant) and the
-fork of [verso-blueprint](https://github.com/eric-vergo/verso-blueprint).
-Their current versions pin revisions of `release/verso-v4.36.0`.
+For Lean 4.35, use `release/verso-v4.35.0`. The version and branch policies
+below describe the upstream project. The extraction examples and declaration
+lookup describe this fork.
 
 ## Upstream README
 
@@ -191,7 +197,11 @@ that the command defines:
    instances created by `deriving`, are found by position when one is
    provided: `Module.findDecl? mod name (some pos)`, where `pos` is the
    declaration's position in the module, such as the `range.pos` that
-   `Lean.findDeclarationRanges?` reports.
+   `Lean.findDeclarationRanges?` reports. A command includes its start
+   and excludes its end. When two commands touch, the shared position
+   belongs to the second. Lean positions count lines from one and Unicode
+   characters from zero. Use the decoded positions, as the JSON columns
+   start at one.
  * Other auxiliary declarations whose names extend a defined name, such as
    `Point.mk`, `Point.rec` or the equation lemma `f.eq_1`, map to the command
    that defines the nearest enclosing name. The `owner?` field reports the name
