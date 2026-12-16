@@ -209,8 +209,9 @@ meta if Compat.sharedExtractor then do
     -- The executable finds Lean's shared library without help from Lake's environment.
     let leanLibDir := (← getLeanInstall).leanLibDir
     let rpath := if System.Platform.isWindows then #[] else #[s!"-Wl,-rpath,{leanLibDir}"]
-    -- Lake's flags for a shared Lean name its libraries on Windows and macOS only. Elsewhere a
-    -- shared library may leave Lean's symbols undefined, but an executable must name the libraries.
+    -- On Linux, Lake's flags for a shared Lean name none of Lean's libraries. A shared library may
+    -- leave their symbols undefined, but an executable must name them. On macOS the flags let the
+    -- symbols be found when the program runs.
     let leanLibs ←
       if System.Platform.isWindows || System.Platform.isOSX then pure #[]
       else
