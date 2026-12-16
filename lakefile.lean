@@ -209,9 +209,18 @@ meta if Compat.sharedExtractor then do
     -- The executable finds Lean's shared library without help from Lake's environment.
     let leanLibDir := (← getLeanInstall).leanLibDir
     let rpath := if System.Platform.isWindows then #[] else #[s!"-Wl,-rpath,{leanLibDir}"]
+    -- Lake's flags for a shared Lean name its libraries on Windows and macOS only. Elsewhere a
+    -- shared library may leave Lean's symbols undefined, but an executable must name the libraries.
+    let leanLibs ←
+      if System.Platform.isWindows || System.Platform.isOSX then pure #[]
+      else
+        let names := #["leanshared", "leanshared_2", "leanshared_1", "Init_shared"]
+        let present ← names.filterM fun name => (leanLibDir / s!"lib{name}.so").pathExists
+        pure <| present.map (s!"-l{·}")
+    let linkArgs := exe.exeOnlyLinkArgs ++ rpath ++ leanLibs
     (← exe.root.linkInfoExport.fetch).mapM fun info => do
-      let args := exe.exeOnlyLinkArgs ++ rpath ++ info.args
-      addPureTrace (exe.exeOnlyLinkArgs ++ rpath) "linkArgs"
+      let args := linkArgs ++ info.args
+      addPureTrace linkArgs "linkArgs"
       buildLeanExeSync exeFile info.objs info.libs args (sharedLean := true)
 
   /-- The module extractor that the `highlighted` facet runs. -/
